@@ -99,9 +99,19 @@ def _gem_name_to_id(pob):
         pat = re.compile(
             r'\["(Metadata/Items/Gems/[^"]+)"\]\s*=\s*\{(.*?)\n\t\}', re.S)
         for blk in pat.finditer(text):
-            nm = re.search(r'name = "([^"]+)"', blk.group(2))
-            if nm:
-                m[nm.group(1).lower()] = blk.group(1)
+            body = blk.group(2)
+            nm = re.search(r'name = "([^"]+)"', body)
+            if not nm:
+                continue
+            # Gems.lua's own dict key is PoB's *internal* skill id (e.g.
+            # "SkillGemRapidCastingSupportTwo"), which frequently does not
+            # match the game's actual Metadata path (e.g. the real path is
+            # "SupportGemArcaneTempoTwo" - "Rapid Casting" is a renamed
+            # display name over an older internal "Arcane Tempo" identity).
+            # `gameId` on the entry is the authoritative in-game path; only
+            # fall back to the dict key when a gem has no gameId of its own.
+            game_id_m = re.search(r'gameId = "([^"]+)"', body)
+            m[nm.group(1).lower()] = game_id_m.group(1) if game_id_m else blk.group(1)
     _GEM_NAME_TO_ID_CACHE[key] = m
     return m
 
@@ -137,8 +147,9 @@ def _gem_name_to_meta(pob):
             if not nm:
                 continue
             tier_m = re.search(r'Tier = (\d+)', body)
+            game_id_m = re.search(r'gameId = "([^"]+)"', body)
             out[nm.group(1).lower()] = {
-                'id': blk.group(1),
+                'id': game_id_m.group(1) if game_id_m else blk.group(1),
                 'tier': int(tier_m.group(1)) if tier_m else 0,
             }
     _GEM_META_CACHE[key] = out
